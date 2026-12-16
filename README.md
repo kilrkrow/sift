@@ -60,8 +60,8 @@ is called through `GetProcAddress` (skipped if the API is missing), and
 `version.dll` is loaded only from System32, so a DLL of that name next to
 the exe is not used.
 
-There is no tag and no release for this version yet. Authenticode signing,
-branch protection, CI, and signed checksums are follow-ups.
+Released as v0.1.1 on 2026-11-14. At that release, Authenticode signing,
+branch protection, CI, and signed checksums were follow-ups.
 
 ## Toolchain
 
