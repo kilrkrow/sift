@@ -1,0 +1,48 @@
+# Run by hand from the Actions tab on main. Builds and tests like
+# windows-build.yml, then creates a DRAFT GitHub release vX.Y.Z (version from
+# sift.lpi) with the two zips and SHA256SUMS.txt. A draft creates no tag and is
+# not visible to the public; the tag is made on main when the draft is published.
+name: Windows release draft
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  draft-release:
+    if: github.ref == 'refs/heads/main'
+    runs-on: windows-2022
+    timeout-minutes: 60
+    permissions:
+      contents: write
+    steps:
+      - name: Check out this commit
+        shell: pwsh
+        run: |
+          git init -q .
+          git remote add origin "https://github.com/$env:GITHUB_REPOSITORY"
+          git fetch -q --depth 1 --no-tags origin $env:GITHUB_SHA
+          git checkout -q FETCH_HEAD
+      - name: Build, test and package
+        id: build
+        shell: pwsh
+        run: ./tools/ci/Build-Sift.ps1
+      - name: Create draft release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.build.outputs.version }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $tag = "v$env:VERSION"
+          gh release view $tag -R $env:GITHUB_REPOSITORY *> $null
+          if ($LASTEXITCODE -eq 0) { throw "A release $tag already exists" }
+          $global:LASTEXITCODE = 0
+          $run = "$env:GITHUB_SERVER_URL/$env:GITHUB_REPOSITORY/actions/runs/$env:GITHUB_RUN_ID"
+          $notes = "Draft built by $run from $env:GITHUB_SHA. Replace these notes before publishing."
+          gh release create $tag -R $env:GITHUB_REPOSITORY --draft --target $env:GITHUB_SHA `
+            --title "Sift $tag" --notes $notes `
+            "dist/sift-$tag-win64.zip" "dist/sift-$tag-win32.zip" dist/SHA256SUMS.txt
+          if ($LASTEXITCODE -ne 0) { throw "gh release create failed ($LASTEXITCODE)" }

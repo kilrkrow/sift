@@ -1,0 +1,32 @@
+# Builds both Release exes and runs the core tests on every push and PR.
+# Read-only token, no third-party actions, no secrets.
+name: Windows build
+
+on:
+  push:
+    branches: [main, 'ci/**']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: windows-build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: windows-2022
+    timeout-minutes: 60
+    steps:
+      - name: Check out this commit
+        shell: pwsh
+        run: |
+          git init -q .
+          git remote add origin "https://github.com/$env:GITHUB_REPOSITORY"
+          git fetch -q --depth 1 --no-tags origin $env:GITHUB_SHA
+          git checkout -q FETCH_HEAD
+      - name: Build, test and package
+        shell: pwsh
+        run: ./tools/ci/Build-Sift.ps1
