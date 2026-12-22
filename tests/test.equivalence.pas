@@ -31,6 +31,8 @@ type
     function NewestFT(const Ev: TOracleEvents): Int64;
     function NewFilter(const Paths: array of string): TSiftFilter;
     function PsKeys(const Script: string): TStringList;
+    procedure CheckWindowVsGetWinEvent(F: TSiftFilter; StartFT: Int64;
+      const What: string);
   protected
     procedure SetUp; override;
   published
@@ -46,6 +48,7 @@ type
     procedure UserComputerTaskKeywords;
     procedure LastNMatchesNewestFirst;
     procedure TimeWindowsMatch;
+    procedure WindowBoundaryExact;
     procedure TextIncludeExclude;
     procedure HashtableOracleIncludeOnly;
     procedure ExportedPowerShellReturnsSameEvents;
@@ -59,6 +62,8 @@ implementation
 
 const
   FT_PER_MIN = Int64(600000000);
+  FT_PER_SEC = Int64(10000000);
+  FT_PER_MS = Int64(10000);
 
 var
   OkK: Boolean;
@@ -621,15 +626,87 @@ begin
   end;
 end;
 
+procedure TEquivalenceTests.CheckWindowVsGetWinEvent(F: TSiftFilter;
+  StartFT: Int64; const What: string);
+var
+  L, A: TStringList;
+  R: TSiftResult;
+  D: string;
+begin
+  { Sift's result for the absolute window [StartFT, now) against
+    Get-WinEvent -FilterHashtable @{ StartTime = ... } on the same file.
+    Get-WinEvent builds its XPath from StartTime with the sub-second part
+    dropped (-Verbose shows @SystemTime>='...:27.000Z' for a start of
+    ...:27.99), so it can only be compared exactly at a whole-second start;
+    callers must pass one. }
+  AssertEquals(What + ': start is a whole second', 0, StartFT mod FT_PER_SEC);
+  F.SetAbsoluteWindow(FileTimeToUtc(StartFT), 0);
+  L := PsKeys('$s = [DateTime]::FromFileTime(' + IntToStr(StartFT) + ')' + LineEnding +
+    '@(Get-WinEvent -FilterHashtable @{ Path = ' + PsPath(FSys) + '; StartTime = $s } -ErrorAction SilentlyContinue) | ForEach-Object { $_.LogName + ''|'' + $_.RecordId } | Set-Content $SiftOut');
+  R := RunSift(F);
+  A := ResultKeys(R);
+  try
+    OkK := SameKeySets(A, L, D);
+    AssertTrue(What + ' vs FilterHashtable StartTime: ' + D, OkK);
+  finally
+    A.Free;
+    R.Free;
+    L.Free;
+  end;
+end;
+
+procedure TEquivalenceTests.WindowBoundaryExact;
+var
+  F: TSiftFilter;
+  StartFT: Int64;
+  I, Picked, Target: Integer;
+  E: TOracleEvent;
+
+  function P(const X: TOracleEvent): Boolean;
+  begin
+    Result := X.TimeFT >= StartFT;
+  end;
+
+begin
+  { Deterministic boundary check around real fixture events: for each probe
+    event E, a window starting at E's own millisecond must include E and one
+    starting 1 ms later must exclude it (Sift against the Pascal dump
+    oracle). Get-WinEvent only has whole-second starts, so against it the
+    same event is bracketed with the second it falls in and the next one. }
+  F := NewFilter([FSys]);
+  try
+    Picked := 0;
+    for Target := 1 to 4 do
+    begin
+      I := (Length(FSysEv) * Target) div 5;
+      { first event from there whose next ms is not a whole second }
+      while (I < High(FSysEv)) and
+        ((FSysEv[I].TimeFT mod FT_PER_SEC) div FT_PER_MS >= 998) do
+        Inc(I);
+      E := FSysEv[I];
+      StartFT := (E.TimeFT div FT_PER_MS) * FT_PER_MS;
+      F.SetAbsoluteWindow(FileTimeToUtc(StartFT), 0);
+      CheckDump(F, FSysEv, @P, 'start at the ms of event ' + IntToStr(E.RecordId), 1);
+      StartFT := StartFT + FT_PER_MS;
+      F.SetAbsoluteWindow(FileTimeToUtc(StartFT), 0);
+      CheckDump(F, FSysEv, @P, 'start 1 ms after event ' + IntToStr(E.RecordId));
+      StartFT := (E.TimeFT div FT_PER_SEC) * FT_PER_SEC;
+      CheckWindowVsGetWinEvent(F, StartFT, 'start at the second of event ' + IntToStr(E.RecordId));
+      StartFT := StartFT + FT_PER_SEC;
+      CheckWindowVsGetWinEvent(F, StartFT, 'start at the next second after event ' + IntToStr(E.RecordId));
+      Inc(Picked);
+    end;
+    AssertEquals('boundary events probed', 4, Picked);
+  finally
+    F.Free;
+  end;
+end;
+
 procedure TEquivalenceTests.TimeWindowsMatch;
 var
   F: TSiftFilter;
   Anchor, StartFT: Int64;
   M: Integer;
-  L: TStringList;
-  R: TSiftResult;
-  A: TStringList;
-  D: string;
 
   function P(const E: TOracleEvent): Boolean;
   begin
@@ -649,19 +726,12 @@ begin
       StartFT := (StartFT div 10000) * 10000;
       F.SetAbsoluteWindow(FileTimeToUtc(StartFT), 0);
       CheckDump(F, FSysEv, @P, 'window ' + IntToStr(M) + ' min', 1);
-      { and Get-WinEvent -FilterHashtable StartTime on the same file }
-      L := PsKeys('$s = [DateTime]::FromFileTime(' + IntToStr(StartFT) + ')' + LineEnding +
-        '@(Get-WinEvent -FilterHashtable @{ Path = ' + PsPath(FSys) + '; StartTime = $s } -ErrorAction SilentlyContinue) | ForEach-Object { $_.LogName + ''|'' + $_.RecordId } | Set-Content $SiftOut');
-      R := RunSift(F);
-      A := ResultKeys(R);
-      try
-        OkK := SameKeySets(A, L, D);
-        AssertTrue('window ' + IntToStr(M) + ' vs FilterHashtable StartTime: ' + D, OkK);
-      finally
-        A.Free;
-        R.Free;
-        L.Free;
-      end;
+      { and Get-WinEvent -FilterHashtable StartTime on the same file. That
+        oracle drops the sub-second part of StartTime, so compare at the
+        whole second the ms-exact start falls in (the ms boundary itself is
+        pinned above and in WindowBoundaryExact). }
+      CheckWindowVsGetWinEvent(F, (StartFT div FT_PER_SEC) * FT_PER_SEC,
+        'window ' + IntToStr(M) + ' min');
     end;
   finally
     F.Free;

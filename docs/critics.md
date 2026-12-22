@@ -48,6 +48,7 @@ it is marked PENDING, not passed.
   Get-WinEvent returns for the same window, on fixtures and live
   (`TimeWindowsMatch`, `LiveLastNMatchesGetWinEvent`,
   `LiveWindowsMatchGetWinEvent`).
+  Get-WinEvent drops the sub-second part of StartTime, so fixture windows are compared with it at the whole second and the millisecond boundary against the dump oracle (`WindowBoundaryExact`).
 - All 11 quick buttons clicked in both exes (`--dump-ui`): each set the
   expected filter, returned rows in order and inside the window.
 - 100k+ rows: 217,488 rows, paint 13 to 24 ms per frame (docs/benchmarks.md).
