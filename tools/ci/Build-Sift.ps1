@@ -6,7 +6,7 @@
   2. Builds Release-win64 and Release-win32 (After-Link.ps1 runs
      Check-Imports.ps1 on each exe, as on the dev machine).
   3. Builds and runs tests\siftcoretests for both architectures. Any FAIL
-     fails the build, except the known live-log oracle issue in KnownFailures.
+     fails the build, except tests named in KnownFailures (none right now).
   4. Packages sift-vX.Y.Z-win64.zip, sift-vX.Y.Z-win32.zip and SHA256SUMS.txt
      in the same layout as the v0.1.1 release.
 
@@ -33,9 +33,9 @@ $Installers = @(
 )
 $BaseUrl = 'https://downloads.sourceforge.net/project/lazarus/Lazarus%20Windows%2064%20bits/Lazarus%204.8'
 
-# Fails on the runner's live System log the same way it does on the dev
-# machine (issue #10); it compares against a Get-WinEvent oracle.
-$KnownFailures = @('TEquivalenceTests.TimeWindowsMatch')
+# Tests allowed to FAIL without failing the build, by full test name.
+# Empty since issue #10 was fixed (PR #11).
+$KnownFailures = @()
 
 function Write-Summary([string]$Text) {
   Write-Host $Text

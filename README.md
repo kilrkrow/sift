@@ -17,12 +17,38 @@ Free to use, by kilrkrow (MIT license with the Commons Clause, see
 [LICENSE](LICENSE)). No telemetry, no network calls, nothing written to the
 system's logs or channel settings.
 
-![Main window](docs/images/main-grid-chips.png)
+![Main window from 0.1.0, with v0.1.0 in the status bar](docs/images/main-grid-chips.png)
+
+The screenshot is from 0.1.0. The status bar shows v0.1.0.
+
+## Download and run
+
+Download the zip for your Windows from the
+[Releases](https://github.com/kilrkrow/sift/releases) page:
+
+- 64-bit Windows: `sift-v0.1.2-win64.zip`
+- 32-bit Windows: `sift-v0.1.2-win32.zip`
+
+Each zip holds one folder with `sift.exe`, `README.md` and `LICENSE`.
+Unzip it and run `sift.exe`. There is no installer, and no runtime is needed.
+
+`sift.exe` is not signed, so Microsoft SmartScreen may warn the first time
+you run it.
+
+To check a download, compare its SHA-256 with the line for that file in
+`SHA256SUMS.txt` from the same release:
+
+```powershell
+Get-FileHash .\sift-v0.1.2-win64.zip -Algorithm SHA256
+Get-Content .\SHA256SUMS.txt
+```
 
 ## Status
 
-Phase 1, version 0.1.2. Built and tested on Windows 11 only so far; see
-[docs/compat.md](docs/compat.md) for which Windows versions it was actually run on.
+Phase 1, version 0.1.2. Developed and run on Windows 11 so far; see
+[docs/compat.md](docs/compat.md) for which Windows versions it was actually
+run on. For 0.1.2, GitHub Actions also builds both exes and runs the core
+tests on Windows Server 2022 for every push and pull request.
 
 ## Notes for 0.1.2
 
@@ -61,7 +87,9 @@ is called through `GetProcAddress` (skipped if the API is missing), and
 the exe is not used.
 
 Released as v0.1.1 on 2026-11-14. At that release, Authenticode signing,
-branch protection, CI, and signed checksums were follow-ups.
+branch protection, CI, and signed checksums were follow-ups. CI has been in
+place since 0.1.2 (see Status). Authenticode signing, branch protection and
+signed checksums are still open.
 
 ## Toolchain
 
@@ -86,9 +114,9 @@ $LB = 'C:\lazarus\lazbuild.exe'
 ```
 
 Output: `src\app\bin\x86_64-win64\sift.exe` and `src\app\bin\i386-win32\sift.exe`.
-Each is a single exe with no runtime. Sizes at 0.1.1: 3,950,080 bytes (win64)
-and 2,967,552 bytes (win32), icon included. Sizes at 0.1.0 (with pieces 8 to
-10) were 3,818,496 and 2,791,936.
+Each is a single exe with no runtime. Sizes at 0.1.2, from the release
+build: 3,953,152 bytes (win64) and 2,970,112 bytes (win32), icon included.
+Sizes at 0.1.1 were 3,950,080 and 2,967,552.
 
 Every build mode runs `tools\After-Link.ps1` on the linked exe ("execute
 after" in `src\app\sift.lpi`). That script removes a residual static
@@ -201,8 +229,9 @@ own `%APPDATA%\Sift\sift.ini`.
     channel (OR within a field, AND across fields), exclude terms become
     Suppress. More than 20 sub-expressions are split across several Selects.
     Also emits the `Get-WinEvent -FilterHashtable` one-liner when one is
-    exact, and "Export as PowerShell" (always `-FilterXml` with a here-string,
-    because Windows PowerShell 5.1 ignores `SuppressHashFilter`).
+    exact, and "Export as PowerShell" (always `-FilterXml`, because Windows
+    PowerShell 5.1 ignores `SuppressHashFilter`; the query XML is written as a
+    Base64 blob that the script decodes at run time, not as a here-string).
   - `sift.query` executor (EvtQuery/EvtNext, reverse direction, last-N stops
     after N), lazy message rendering for visible rows only, bookmark re-open.
   - `sift.filterjson` filter file v1 (`"siftFilterVersion": 1`), fpjson.
