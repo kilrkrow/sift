@@ -22,7 +22,7 @@ rendered; it does not mean every feature was clicked by a person.
 
 `tools/Check-Imports.ps1` parses the PE import table of each exe and fails on
 any DLL+function pair that is not on the reviewed allowlist
-(`tools/imports-allowlist.txt`, 489 pairs, all present on Windows XP or
+(`tools/imports-allowlist.txt`, 490 pairs, all present on Windows XP or
 later), on any DLL that does not ship with Windows 7 (or that must be loaded
 dynamically, like wevtapi.dll) and on a list of functions introduced after
 Windows 7 (DPI-per-monitor APIs, GetSystemTimePreciseAsFileTime, CreateFile2,
